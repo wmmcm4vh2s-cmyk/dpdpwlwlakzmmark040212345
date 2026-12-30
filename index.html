@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>예지가계부</title>
-<meta name="claude:search" content="A hand-drawn style personal expense tracker called Yeji Gagyebu. Calendar home screen with daily totals, tap a date to add spending with title, details, amount, category, fixed-cost and refund options. Monthly tab shows a donut chart, category bars, budgets and spending highlights. Syncs across devices on the same Claude account.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="예지가계부">
@@ -98,8 +97,8 @@ body{max-width:640px;margin:0 auto}
 <div class="tabs"><button data-v="cal" class="on">캘린더</button><button data-v="mon">월별</button><button data-v="set">설정</button></div>
 <div class="view on" id="v-cal"><div class="sum" id="sum"></div><div class="grid" id="grid"></div></div>
 <div class="view" id="v-mon"><div class="pad" id="mon"></div></div>
-<div class="view" id="v-set"><div class="pad"><p class="sub" style="background:var(--line);padding:10px 12px;border-radius:12px"><span id="syncs">☁️ 동기화 연결 중…</span><br>같은 Claude 계정으로 로그인한 기기에서는 같은 기록이 보여요.</p><p class="sub">분류 이름과 색을 바꾸면 모든 지출에 바로 적용돼요. 오른쪽 칸에는 월 예산(원)을 적어요.</p><div id="cats"></div><button id="addc" style="width:100%;margin-top:8px">+ 분류 추가</button>
-</div></div>
+<div class="view" id="v-set"><div class="pad"><p class="sub" style="background:var(--line);padding:10px 12px;border-radius:12px">💾 기록은 이 기기의 브라우저에만 저장돼요. 폰을 바꾸거나 브라우저 데이터를 지우기 전에 아래에서 백업해두세요.</p><p class="sub">분류 이름과 색을 바꾸면 모든 지출에 바로 적용돼요. 오른쪽 칸에는 월 예산(원)을 적어요.</p><div id="cats"></div><button id="addc" style="width:100%;margin-top:8px">+ 분류 추가</button>
+<div class="dh">백업</div><div class="row"><button id="expb" style="flex:1">내보내기</button><button id="impb" style="flex:1">불러오기</button></div><input type="file" id="impf" accept="application/json,.json" hidden></div></div>
 <div id="back"></div>
 <div id="sheet">
   <div class="row"><b id="sd" style="font-size:22px;font-family:var(--fd)"></b><button id="close" style="margin-left:auto">닫기</button></div>
@@ -116,13 +115,11 @@ body{max-width:640px;margin:0 auto}
   <div class="row"><button id="save" style="flex:1">저장</button><button id="reset">취소</button></div></div>
 </div>
 <script>
-var cloud={on:false,id:null,metaRef:null,expRef:null,dirty:false,pushing:false,ver:0,cExp:{},cMeta:'',timer:0,localDirty:false},S={meta:null,exp:null};
 var K='doodle-ledger-v1',PAL=['#f6c9c9','#f9e7a0','#d5ead9','#c7dcec','#e0d4f0','#f3d7b5'];
 var cats=[{id:'c1',name:'식비',color:PAL[0]},{id:'c2',name:'교통',color:PAL[3]},{id:'c3',name:'쇼핑',color:PAL[1]},{id:'c4',name:'주거/통신',color:PAL[2]},{id:'c5',name:'문화/여가',color:PAL[4]},{id:'c6',name:'기타',color:'#e6e6e6'}];
 var exp=[],cur=new Date(),sel=null,editId=null,pick=null,mview=null,tab='cal',settled={},fold=false;cur.setDate(1);
 try{var s=JSON.parse(localStorage.getItem(K));if(s){exp=s.exp||[];cats=s.cats||cats;settled=s.settled||{}}}catch(e){}
-function saveLocal(){try{localStorage.setItem(K,JSON.stringify({exp:exp,cats:cats,settled:settled}))}catch(e){}}
-function save(){saveLocal();if(!cloud.on)cloud.localDirty=true;schedulePush()}
+function save(){try{localStorage.setItem(K,JSON.stringify({exp:exp,cats:cats,settled:settled}))}catch(e){}}
 function $(i){return document.getElementById(i)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function pad(n){return String(n).padStart(2,'0')}
@@ -226,8 +223,7 @@ $('cats').oninput=function(e){
 };
 $('cats').onclick=function(e){
   var b=e.target.closest('[data-del]');if(!b)return;
-  if(!b.dataset.arm){b.dataset.arm='1';b.textContent='삭제?';b.style.color='#e57373';
-    setTimeout(function(){if(b.isConnected&&b.dataset.arm){delete b.dataset.arm;b.textContent='✕';b.style.color=''}},3000);return}
+  if(!confirm('이 분류를 삭제할까요? 기존 지출은 미분류로 표시돼요.'))return;
   cats=cats.filter(function(c){return c.id!==b.dataset.del});save();all()
 };
 $('addc').onclick=function(){cats.push({id:'c'+Date.now(),name:'새 분류',color:PAL[cats.length%PAL.length]});save();renderSet()};
@@ -260,6 +256,19 @@ $('save').onclick=function(){
   else{o.id=Date.now();o.date=sel;exp.push(o)}
   save();reset();all()
 };
+$('expb').onclick=function(){
+  var t=new Date(),n='예지가계부-백업-'+t.getFullYear()+pad(t.getMonth()+1)+pad(t.getDate())+'.json',
+  b=new Blob([JSON.stringify({v:1,exp:exp,cats:cats,settled:settled})],{type:'application/json'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},2000)
+};
+$('impb').onclick=function(){$('impf').click()};
+$('impf').onchange=function(){
+  var f=this.files[0];if(!f)return;var r=new FileReader();
+  r.onload=function(){try{var d=JSON.parse(r.result);if(!Array.isArray(d.exp)||!Array.isArray(d.cats))throw 0;
+    if(!confirm('지금 기록을 이 파일의 내용으로 바꿀까요? 현재 기록은 사라져요.'))return;
+    exp=d.exp;cats=d.cats;settled=d.settled||{};save();all()}catch(e){alert('백업 파일이 올바르지 않아요')}};
+  r.readAsText(f);this.value=''
+};
 $('reset').onclick=reset;$('close').onclick=closeSheet;$('back').onclick=closeSheet;
 $('prev').onclick=function(){cur.setMonth(cur.getMonth()-1);all()};
 $('next').onclick=function(){cur.setMonth(cur.getMonth()+1);all()};
@@ -270,60 +279,6 @@ $('now').onclick=function(){cur=new Date();cur.setDate(1);all()};
   ['cal','mon','set'].forEach(function(v){$('v-'+v).classList.toggle('on',v===tab)});all()
 }});
 all();
-function sig(o){return JSON.stringify(o,function(k,v){if(v&&typeof v==='object'&&!Array.isArray(v)){var r={};Object.keys(v).sort().forEach(function(x){r[x]=v[x]});return r}return v})}
-function setSync(t){var el=$('syncs');if(el)el.textContent=t}
-function refresh(){head();renderCal();renderMon();if(!(tab==='set'&&document.activeElement&&$('cats').contains(document.activeElement)))renderSet();if(sel)list()}
-function schedulePush(){if(!cloud.on)return;cloud.dirty=true;cloud.ver++;clearTimeout(cloud.timer);cloud.timer=setTimeout(push,400)}
-async function push(){
-  if(cloud.pushing){cloud.timer=setTimeout(push,400);return}
-  cloud.pushing=true;var v=cloud.ver;
-  try{
-    var seen={},i,id;
-    for(i=0;i<exp.length;i++){var e=exp[i],sg=sig(e);id=String(e.id);seen[id]=1;
-      if(cloud.cExp[id]!==sg){await cloud.expRef.doc(id).set(JSON.parse(sg));cloud.cExp[id]=sg}}
-    for(id in cloud.cExp){if(!seen[id]){await cloud.expRef.doc(id).delete();delete cloud.cExp[id]}}
-    var ms=sig({cats:cats,settled:settled});
-    if(ms!==cloud.cMeta){await cloud.metaRef.set(JSON.parse(ms));cloud.cMeta=ms}
-    if(cloud.ver===v){cloud.dirty=false;setSync('☁️ 동기화됨')}
-  }catch(err){setSync('⚠️ 동기화 실패 · 이 기기에는 저장돼 있어요');cloud.timer=setTimeout(push,15000)}
-  cloud.pushing=false;
-  if(!cloud.dirty)applyCloud();
-}
-function applyCloud(){
-  if(!S.meta||!S.exp||cloud.dirty||cloud.pushing)return;
-  var cE={},list=[],before=sig([exp,cats,settled]);
-  S.exp.docs.forEach(function(d){var v=sig(d.data());cE[d.id]=v;list.push(JSON.parse(v))});
-  var cm=S.meta.exists?S.meta.data():null,mig=false,merge=false;
-  try{mig=!!localStorage.getItem(K+'-mig')}catch(e){}
-  if(!mig||cloud.localDirty){
-    var have={};list.forEach(function(e){have[String(e.id)]=1});
-    exp.forEach(function(e){if(!have[String(e.id)])list.push(e)});
-    if(cm&&cm.cats&&!cloud.localDirty){cats=JSON.parse(sig(cm.cats));settled=JSON.parse(sig(cm.settled||{}))}
-    try{localStorage.setItem(K+'-mig','1')}catch(e){}
-    cloud.localDirty=false;merge=true;
-  }else{
-    if(cm&&cm.cats){cats=JSON.parse(sig(cm.cats));settled=JSON.parse(sig(cm.settled||{}))}
-  }
-  exp=list;
-  cloud.cExp=cE;cloud.cMeta=cm?sig({cats:cm.cats||[],settled:cm.settled||{}}):'';
-  saveLocal();
-  if(merge)schedulePush();else setSync('☁️ 동기화됨');
-  if(before!==sig([exp,cats,settled]))refresh();
-}
-async function initCloud(){
-  var to=setTimeout(function(){setSync('⏳ 동기화 서버 응답 대기 중 · 이 기기에는 저장돼요')},10000);
-  try{
-    if(!window.claude||!claude.use){setSync('💾 이 기기에만 저장 중 (동기화 사용 불가)');return}
-    var db=await claude.use('db'),user=await claude.use('user');
-    var id=user?await user.id():null;
-    if(!db||!id){clearTimeout(to);setSync('💾 이 기기에만 저장 중 (Claude 로그인 필요)');return}
-    cloud.id=id;cloud.metaRef=db.doc('data/users/'+id+'/profile');cloud.expRef=cloud.metaRef.collection('exp');cloud.on=true;
-    function fail(){clearTimeout(to);setSync('⚠️ 동기화 연결 실패 · 이 기기에는 저장돼요')}
-    cloud.metaRef.onSnapshot(function(sn){if(!sn.metadata.fromCache){clearTimeout(to);S.meta=sn;applyCloud()}},fail);
-    cloud.expRef.onSnapshot(function(sn){if(!sn.metadata.fromCache){clearTimeout(to);S.exp=sn;applyCloud()}},fail);
-  }catch(err){clearTimeout(to);setSync('💾 이 기기에만 저장 중 (동기화 연결 실패)')}
-}
-initCloud();
 </script>
 </body>
 </html>
